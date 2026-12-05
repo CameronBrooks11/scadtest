@@ -235,10 +235,13 @@ schar    = ALPHA / DIGIT / "." / "_" / "-"
      `error`.
    - A geometry check adds `$st_stage` = `a`, `b` or `ab`, one process per
      stage. `st_render` and `st_measure` use one stage.
-3. **No stray geometry.** A file with geometry cases is also rendered once with
-   no case selected, and that render must be empty. If it is not, the file gets
+3. **No stray geometry.** A file with geometry cases is also rendered with no
+   case selected, and that render must be empty. If it is not, the file gets
    an `error`, and so does each of its geometry cases: the stray geometry was
-   in every stage they measured.
+   in every stage they measured. A `set` can change what lies outside the
+   cases, such as `if (show) cube(1);`, so there is one render for each
+   distinct `set` among the file's geometry cases, and each judges the cases
+   that share its `set`.
 4. **Wrapper.** The runner never runs the test file directly. It writes a
    wrapper in the run's temporary directory: `include <ABSOLUTE/test_x.scad>`
    followed by the `end` record.
@@ -247,15 +250,32 @@ schar    = ALPHA / DIGIT / "." / "_" / "-"
    - `end` proves that **evaluation** finished. It says nothing about the
      export; §9 decides that separately.
 5. **`set`.** `set=[[name, value], …]`:
-   - **Encoding.** Each pair goes to `-D name=<literal>`. Numbers use Python
-     `repr`, which OpenSCAD parses exactly (research/02). Strings get OpenSCAD
-     escapes, and lists are encoded recursively.
+   - **Encoding.** Each pair goes to `-D name=<literal>`, in every process of
+     the case: its run and each geometry stage.
+     - Numbers use Python `repr`, which OpenSCAD parses exactly (research/02);
+       inf, -inf and nan are `1/0`, `-1/0` and `0/0`.
+     - Strings get OpenSCAD escapes, and lists are encoded recursively.
+     - `undef`, booleans, numbers, strings and lists of them can be passed.
+       Functions, ranges and other types are a declaration error.
+     - Verified on 2021.01 and 2026.10.03 by echoing each value back exactly:
+       subnormals, the largest double, `-0.0`, inf and nan, and strings with
+       quotes, backslashes, control characters, `€`, emoji and `%1d`.
    - **Validation.** Every name must be a top-level assignment of the test file
-     or a file it `include`s. The runner checks this against the file's `.ast`
-     export, read once per file. An unknown name is a declaration error,
-     because OpenSCAD silently ignores an unknown `-D` (F8). The `.ast` check
-     was verified on both binaries.
-   - `-D` reaches `use`d libraries too, so setting a library's variable works.
+     or a file it `include`s. An unknown name is a declaration error of that
+     case, because OpenSCAD silently ignores an unknown `-D` (F8).
+     - The runner reads the names from one `.ast` export of the wrapper per
+       file that uses `set`, run in list mode. The export inlines `include`d
+       files, leaves `use`d ones out, indents every body and keeps strings
+       escaped, so a line starting `name = ` is a top-level assignment.
+       Verified two `include` levels deep on 2021.01, 2026.10.03 and
+       2026.11-RC1, which print the same `.ast`.
+     - `set` is a list of `[name, value]` pairs with distinct names. Names
+       starting `$st_` are refused.
+   - **`use`d libraries.** `-D` is pasted into every file, `use`d libraries
+     included (F8). So a `set` name that a used library also assigns changes
+     there too. A name that only a used library assigns is refused, because the
+     `.ast` check cannot see it: assign it in the test file as well, or
+     `include` the library.
 6. **Environment.** Each process gets its own isolated configuration. **It is
    not a sandbox:** OpenSCAD can still read any file the user can.
    - a fresh temporary directory, deleted afterwards;

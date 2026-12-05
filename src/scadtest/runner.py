@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import compare, geometry, openscad
+from . import compare, geometry, openscad, overrides
 from .messages import Message, assertion_message, classify
 from .protocol import ProtocolError, Record, parse
 
@@ -58,7 +58,8 @@ class Options:
 class Declared:
     name: str
     fails: str | None
-    set: object
+    defines: overrides.Defines = ()  # from set=
+    error: str = ""  # a declaration error of this case alone, such as an unknown set name
 
 
 @dataclass
@@ -276,6 +277,7 @@ def list_file(opts: Options, file: Path, shown: str) -> Listing:
         return Listing(file, [], None, judged)
 
     cases: list[Declared] = []
+    sets: list[object] = []
     messages = classify(result.stdout)
     for m in messages:
         if m.kind != "echo":
@@ -298,7 +300,8 @@ def list_file(opts: Options, file: Path, shown: str) -> Listing:
             return Listing(file, [], None, _decl(shown, f"case {name!r}: fails must be a string"))
         if any(c.name == name for c in cases):
             return Listing(file, [], None, _decl(shown, f"two cases named {name!r}"))
-        cases.append(Declared(name, fails, set_))
+        sets.append(set_)
+        cases.append(Declared(name, fails))
 
     if not cases:
         return Listing(file, [], judged, None)
@@ -309,22 +312,42 @@ def list_file(opts: Options, file: Path, shown: str) -> Listing:
         return Listing(
             file, [], None, _decl(shown, f"checks outside st_case in a file with cases: {names}")
         )
+    if any(set_ is not None for set_ in sets):
+        assigned = _assigned(opts, file)
+        for i, (d, set_) in enumerate(zip(cases, sets, strict=True)):
+            if set_ is None:
+                continue
+            try:
+                if isinstance(assigned, str):
+                    raise compare.DeclarationError(assigned)
+                cases[i] = Declared(d.name, d.fails, overrides.defines(set_, assigned))
+            except compare.DeclarationError as e:
+                cases[i] = Declared(d.name, d.fails, error=f"declaration error: {e}")
     return Listing(file, cases, None, None)
+
+
+def _assigned(opts: Options, file: Path) -> frozenset[str] | str:
+    """The file's top-level variable names, from its .ast export; a string says why not."""
+    result = _run(opts, file, _nonce(), {"$st_mode": '"list"'}, export="ast")
+    if result.timed_out or result.returncode != 0 or result.exported is None:
+        why = "killed at the deadline" if result.timed_out else f"status {result.returncode}"
+        return f"set: cannot read the file's variables (.ast export failed: {why})"
+    return overrides.assigned_names(result.exported)
 
 
 def _decl(file: str, detail: str) -> CaseResult:
     return CaseResult(file, None, "error", f"declaration error: {detail}")
 
 
+def _case_defines(case: str, defines: overrides.Defines) -> dict[str, str]:
+    return {"$st_mode": '"run"', "$st_case": openscad.scad_string(case), **dict(defines)}
+
+
 def run_case(opts: Options, file: Path, shown: str, declared: Declared) -> CaseResult:
-    if declared.set is not None:
-        return CaseResult(
-            shown, declared.name, "error", "declaration error: set is not supported yet"
-        )
+    if declared.error:
+        return CaseResult(shown, declared.name, "error", declared.error)
     nonce = _nonce()
-    result = _run(
-        opts, file, nonce, {"$st_mode": '"run"', "$st_case": openscad.scad_string(declared.name)}
-    )
+    result = _run(opts, file, nonce, _case_defines(declared.name, declared.defines))
     res = judge(
         result,
         nonce,
@@ -334,20 +357,16 @@ def run_case(opts: Options, file: Path, shown: str, declared: Declared) -> CaseR
         strict_warnings=opts.strict_warnings,
     )
     if res.geometry is not None and declared.fails is None and res.verdict in ("pass", "fail"):
-        _run_geometry(opts, file, declared.name, res)
+        _run_geometry(opts, file, declared, res)
     return res
 
 
-def _stage(opts: Options, file: Path, case: str, stage: str) -> openscad.RunResult:
-    defines = {
-        "$st_mode": '"run"',
-        "$st_case": openscad.scad_string(case),
-        "$st_stage": f'"{stage}"',
-    }
+def _stage(opts: Options, file: Path, declared: Declared, stage: str) -> openscad.RunResult:
+    defines = {**_case_defines(declared.name, declared.defines), "$st_stage": f'"{stage}"'}
     return _run(opts, file, _nonce(), defines, export="stl")
 
 
-def _run_geometry(opts: Options, file: Path, case: str, res: CaseResult) -> None:
+def _run_geometry(opts: Options, file: Path, declared: Declared, res: CaseResult) -> None:
     """Export the case's geometry stages, measure them, and fold the check into res."""
     reason = geometry.probe(opts.binary, opts.backend)
     if reason is not None:
@@ -359,7 +378,7 @@ def _run_geometry(opts: Options, file: Path, case: str, res: CaseResult) -> None
     stages: dict[str, geometry.Measures] = {}
     try:
         for stage in geometry.stages_for(pred):
-            measures, warnings = geometry.judge_stage(_stage(opts, file, case, stage), stage)
+            measures, warnings = geometry.judge_stage(_stage(opts, file, declared, stage), stage)
             stages[stage] = measures
             res.messages += [Message("note", "", f"stage {stage}: {w}") for w in warnings]
         g = geometry.evaluate(fields, stages)
@@ -373,24 +392,33 @@ def _run_geometry(opts: Options, file: Path, case: str, res: CaseResult) -> None
         res.verdict, res.detail = "fail", f"{len(failed)} of {len(res.checks)} checks failed"
 
 
-def stray_geometry(opts: Options, file: Path, shown: str) -> CaseResult | None:
-    """An error if the file draws geometry outside its cases, which would leak into every stage."""
+def stray_geometry(
+    opts: Options, file: Path, shown: str, defines: overrides.Defines = (), case: str = ""
+) -> CaseResult | None:
+    """An error if the file draws geometry outside its cases, which would leak into every stage.
+
+    defines are a set= of the file's geometry cases, named by case: what lies outside the cases
+    can depend on the variables a set changes.
+    """
     if geometry.probe(opts.binary, opts.backend) is not None:
         return None
-    defines = {"$st_mode": '"run"', "$st_case": '""', "$st_stage": '"ab"'}
+    run_defines = {**_case_defines("", defines), "$st_stage": '"ab"'}
+    where = f" with the set of case {case!r}" if defines else ""
     try:
         measures, _ = geometry.judge_stage(
-            _run(opts, file, _nonce(), defines, export="stl"), "none"
+            _run(opts, file, _nonce(), run_defines, export="stl"), "none"
         )
     except geometry.StageError as e:
-        return CaseResult(shown, None, e.verdict, f"rendering with no case selected: {e.detail}")
+        return CaseResult(
+            shown, None, e.verdict, f"rendering with no case selected{where}: {e.detail}"
+        )
     if not measures.empty:
         return CaseResult(
             shown,
             None,
             "error",
-            f"geometry outside st_case ({measures.triangles} triangles): it would leak into "
-            "every geometry check",
+            f"geometry outside st_case{where} ({measures.triangles} triangles): it would leak "
+            "into every geometry check",
         )
     return None
 
@@ -406,6 +434,7 @@ def run_all(
         listings = list(pool.map(lambda f: list_file(opts, f, shown(f)), files))
         jobs: list[tuple[int, Callable[[], CaseResult]]] = []
         out: list[CaseResult | None] = []
+        runs: dict[int, tuple[Path, Declared]] = {}  # index into out -> what was run
         for listing in listings:
             name = shown(listing.file)
             if listing.error is not None:
@@ -418,6 +447,7 @@ def run_all(
                 continue
             for d in listing.cases:
                 if select(f"{name}::{d.name}"):
+                    runs[len(out)] = (listing.file, d)
                     jobs.append(
                         (len(out), lambda f=listing.file, n=name, d=d: run_case(opts, f, n, d))
                     )
@@ -426,16 +456,22 @@ def run_all(
             [i for i, _ in jobs], pool.map(lambda job: job[1](), jobs), strict=True
         ):
             out[index] = result
+        # One stray-geometry render per file and distinct set among its geometry cases.
+        groups: dict[tuple[Path, overrides.Defines], list[tuple[str, CaseResult]]] = {}
+        for i, (f, d) in runs.items():
+            r = out[i]
+            if r is not None and r.geometry is not None:
+                groups.setdefault((f, d.defines), []).append((d.name, r))
+        strays = pool.map(
+            lambda key: stray_geometry(opts, key[0], shown(key[0]), key[1], groups[key][0][0]),
+            groups,
+        )
         results = [r for r in out if r is not None]
-        geometry_files = [
-            f for f in files if any(r.file == shown(f) and r.geometry is not None for r in results)
-        ]
-        strays = pool.map(lambda f: stray_geometry(opts, f, shown(f)), geometry_files)
-        for stray in strays:
+        for key, stray in zip(groups, strays, strict=True):
             if stray is None:
                 continue
-            for r in results:
-                if r.file == stray.file and r.geometry is not None and r.verdict != "unsupported":
+            for _, r in groups[key]:
+                if r.verdict != "unsupported":
                     r.verdict, r.detail = "error", "geometry outside st_case leaked into this check"
             last = max(i for i, r in enumerate(results) if r.file == stray.file)
             results.insert(last + 1, stray)

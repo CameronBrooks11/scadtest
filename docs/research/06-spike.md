@@ -3,9 +3,9 @@
 Date: 2026-12-05.
 
 - **Binaries:** `openscad-stable` (2021.01) and `openscad` (2026.10.03).
-- **Code:** `spike/scadtest.scad` and `spike/spike.py`. Both are throwaway:
+- **Code:** `fixtures/06/scadtest.scad` and `fixtures/06/spike.py`. Both are throwaway:
   they prove the mechanisms, and v1 is written from the spec, not from them.
-- **To re-run:** `SPIKE_TMP=<dir> python3 -I spike/spike.py openscad-stable openscad`.
+- **To re-run:** `SPIKE_TMP=<dir> python3 -I fixtures/06/spike.py openscad-stable openscad`.
   The final run printed `0 failed` on both binaries.
 
 ## Proven on both binaries
@@ -70,6 +70,18 @@ Date: 2026-12-05.
    engine's snap: 2^-20 ≈ 9.5e-7 mm in coordinates on CGAL, and on Manifold
    something that grows with the model's size. The default tolerances in
    milestone 2 have to be derived from this, per backend.
+
+## 2026.11-RC1 (added after milestone 1)
+
+- **Binary:** `OpenSCAD-2026.11-RC1-x86_64.AppImage` from `files.openscad.org/rc/`,
+  sha256 `da0af79fc39b76f6e754c91b9a361d2b91658ea5af4d938e23e060368ec929e3`
+  (checked against the published `.sha256`), run extracted. It reports
+  `OpenSCAD version 2026.11-RC1`.
+- **The spike passed with `0 failed`:** encoding round-trip (2033 values),
+  cases, forgery, the capability probe (supported, 0 of 3 coordinates inexact)
+  and every geometry stage.
+- **The milestone-1 suite passed** on 2021.01, 2026.10.03 and 2026.11-RC1:
+  65 tests, none skipped.
 
 ## Not covered by the spike, carried into milestones 1–3
 

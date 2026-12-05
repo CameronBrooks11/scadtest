@@ -29,7 +29,8 @@ docs/spec.md           # the specification
 just setup        # install dev dependencies
 just fmt          # format and auto-fix
 just check        # format-check + lint + typecheck (CI-equivalent)
-just test         # run tests; OPENSCAD=<binary> selects the binary for integration tests
+just test         # run tests; SCADTEST_BINARIES="a b" runs the end-to-end tests on each
+                  # binary (default: $OPENSCAD, else openscad); a missing one is skipped by name
 ```
 
 ## Conventions

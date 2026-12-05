@@ -30,7 +30,7 @@ typecheck:
 # Format-check, lint and type-check (CI-equivalent)
 check: fmt-check lint typecheck
 
-# Run the tests; OPENSCAD names the binary for the integration tests
+# Run the tests; SCADTEST_BINARIES lists the OpenSCAD binaries for the end-to-end tests
 test *ARGS:
     uv run pytest {{ ARGS }}
 

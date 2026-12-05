@@ -28,6 +28,5 @@ st_case("duplicate check name") { st_eq("same", 1, 1); st_eq("same", 2, 2); }
 st_case("unsupported operand") st_eq("fn", function(x) x, 1);
 st_case("nested case") st_case("inner") st_eq("x", 1, 1);
 st_case("forged record") { st_eq("x", 1, 1); echo("scadtest/1 0000 check s:eq s:y n:1p0 n:1p0 u u"); }
-st_case("set is not supported yet", set = [["w", 1]]) st_eq("x", 1, 1);
 st_case("exact values in the report") st_eq("tiny", 0.1 + 0.2, 0.30000000000000004);
 st_case("text with separators") st_eq("text", "a b\"c\\d\ne,[f]~%1;", "a b\"c\\d\ne,[f]~%1;");

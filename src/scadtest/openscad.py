@@ -36,7 +36,7 @@ class RunResult:
     stderr: str
     timed_out: bool
     workdir: str = ""  # the run's directory; OpenSCAD prints file paths relative to it
-    stl: str | None = None  # the exported ASCII STL, for an STL run that wrote one
+    exported: str | None = None  # the exported file, for an STL or AST run that wrote one
 
     def resolve(self, path: str) -> Path:
         """A path from an OpenSCAD message, made absolute."""
@@ -93,10 +93,11 @@ def run(
 ) -> RunResult:
     """Evaluate test_file. defines maps names to OpenSCAD source text.
 
-    export is "echo" (messages on stdout, no geometry) or "stl" (ASCII STL into the run's own
-    fresh directory, so a failed export can never leave an older file behind).
+    export is "echo" (messages on stdout, no geometry), or "stl" (ASCII STL) or "ast" (the parsed
+    source) written into the run's own fresh directory, so a failed export can never leave an
+    older file behind.
     """
-    if export not in ("echo", "stl"):
+    if export not in ("echo", "stl", "ast"):
         raise ValueError(f"unknown export {export!r}")
     test = test_file.resolve()
     if ">" in str(test) or "\n" in str(test):
@@ -120,11 +121,12 @@ def run(
             cmd += ["--backend", backend]
         for name, source in defines.items():
             cmd += ["-D", f"{name}={source}"]
-        out = Path(tmp) / "out.stl"
+        out = Path(tmp) / f"out.{export}"
         if export == "echo":
             cmd += ["--export-format", "echo", "-o", "-", str(wrapper)]
         else:
-            cmd += ["--export-format", "asciistl", "-o", str(out), str(wrapper)]
+            fmt = "asciistl" if export == "stl" else "ast"
+            cmd += ["--export-format", fmt, "-o", str(out), str(wrapper)]
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -138,8 +140,8 @@ def run(
         )
         try:
             stdout, stderr = proc.communicate(timeout=timeout)
-            stl = out.read_text(encoding="utf-8") if out.exists() else None
-            return RunResult(proc.returncode, stdout, stderr, False, tmp, stl)
+            exported = out.read_text(encoding="utf-8") if out.exists() else None
+            return RunResult(proc.returncode, stdout, stderr, False, tmp, exported)
         except subprocess.TimeoutExpired:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGKILL)

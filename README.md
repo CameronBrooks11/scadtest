@@ -3,8 +3,8 @@
 A native test framework for OpenSCAD. You write tests in `.scad`, and the real
 `openscad` binary judges values, expected failures and measured geometry.
 
-> **Status:** pre-alpha. The design is in [docs/spec.md](docs/spec.md);
-> the runner is being built.
+> **Status:** pre-release. Every v1 feature of [docs/spec.md](docs/spec.md)
+> is implemented; nothing is released yet.
 
 ```openscad
 use <scadtest.scad>
@@ -27,8 +27,11 @@ scadtest tests/          # each case in its own openscad process; exit 0 only if
 
 Value checks, cases and expected failures work on OpenSCAD 2021.01 and later.
 Geometry checks need exact STL export, which 2026 builds have and 2021.01 does
-not: there they are reported `unsupported`, never passed. Next is `set=` for
-Customizer-style parameter overrides; see the milestones in the spec.
+not: there they are reported `unsupported`, never passed.
+
+`st_case(name, set = [["height", 50]])` runs one case with top-level variables
+overridden, as the Customizer does. A name that the test file, or a file it
+`include`s, does not assign is an error, not a silent test of the default.
 
 ## Development
 

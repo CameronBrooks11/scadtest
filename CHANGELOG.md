@@ -56,11 +56,14 @@ Releases are tagged `vX.Y.Z` on `main`. The version lives in one place,
 - Verdict `unsupported`: geometry checks on a binary whose STL export is not
   exact. OpenSCAD 2021.01 exports 6 significant digits, so it gets this
   verdict, found by a capability probe rather than a version check.
+- `set=` on `st_case`: runs one case with top-level variables overridden
+  through `-D`, in its run and each geometry stage. Values pass exactly,
+  including inf, nan and `-0`. Each name must be assigned at the top level of
+  the test file or a file it `include`s, read from one `.ast` export per file:
+  OpenSCAD silently ignores an unknown `-D`, so a typo is an error instead of
+  a test of the default. Geometry outside the cases is checked once per
+  distinct `set`.
 - Supported OpenSCAD versions: 2021.01, 2026.11 and nightlies. Tested on
   2021.01, the 2026.10.03 nightly and 2026.11-RC1.
 - The specification (`docs/spec.md`) and the research behind it
   (`docs/research/`).
-
-### Not yet
-
-- `set=` on `st_case` is reported as an error until it is implemented.

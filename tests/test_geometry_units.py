@@ -115,7 +115,9 @@ def test_validate_rejects(fields: tuple[object, ...], match: str) -> None:
 
 def test_stage_error_is_never_measured() -> None:
     # 2026 builds still export geometry made before an error (F4).
-    r = RunResult(0, "", "ERROR: Assertion 'false' failed\n", False, stl=stl((0.0, 0.0, 0.0, 1.0)))
+    r = RunResult(
+        0, "", "ERROR: Assertion 'false' failed\n", False, exported=stl((0.0, 0.0, 0.0, 1.0))
+    )
     with pytest.raises(geometry.StageError, match="reported an error"):
         geometry.judge_stage(r, "a")
 
@@ -138,7 +140,7 @@ def test_stage_engine_warnings_are_reported_not_judged() -> None:
         "",
         "WARNING: Object may not be a valid 2-manifold\n",
         False,
-        stl=stl((0.0, 0.0, 0.0, 1.0)),
+        exported=stl((0.0, 0.0, 0.0, 1.0)),
     )
     measures, warnings = geometry.judge_stage(r, "ab")
     assert (measures.volume, warnings) == (1.0, ["WARNING: Object may not be a valid 2-manifold"])

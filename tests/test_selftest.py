@@ -66,7 +66,6 @@ VERDICTS = {
     "unsupported operand": ("error", "function"),
     "nested case": ("error", "cannot be nested"),
     "forged record": ("error", "another nonce"),
-    "set is not supported yet": ("error", "set is not supported"),
     "exact values in the report": ("pass", ""),
     "text with separators": ("pass", ""),
 }
@@ -230,3 +229,45 @@ def test_stray_geometry(binary: openscad.Binary) -> None:
     assert len(results) == 3
     assert results["stray_geometry.scad::renders"].verdict == "error"
     assert "geometry outside st_case (12 triangles)" in results["stray_geometry.scad"].detail
+
+
+SET = {
+    "defaults": ("pass", ""),
+    "overrides": ("pass", ""),
+    "through includes": ("pass", ""),
+    "exact values": ("pass", ""),
+    "empty set": ("pass", ""),
+    "unknown name": ("error", "'widht' is not assigned at the top level"),
+    "name only a used library assigns": ("error", "'libvar' is not assigned at the top level"),
+    "used library, also assigned here": ("pass", ""),
+    "reserved name": ("error", "$st_ names are scadtest's"),
+    "function value": ("error", "type function cannot be passed"),
+    "not pairs": ("error", "is not a [name, value] pair"),
+    "name twice": ("error", "set names 'width' twice"),
+    "set removes its own case": ("error", "did not run"),
+}
+
+
+def test_set(binary: openscad.Binary) -> None:
+    results = _run(binary, "set.scad")
+    assert len(results) == len(SET), sorted(results)
+    for case, (verdict, detail) in SET.items():
+        r = results[f"set.scad::{case}"]
+        assert (r.verdict, detail in r.detail) == (verdict, True), (case, r.verdict, r.detail)
+    assert len(results["set.scad::exact values"].checks) == 6
+
+
+def test_set_geometry(binary: openscad.Binary) -> None:
+    results = _run_geometry(binary, None, "set_geometry.scad")
+    if geometry.probe(binary, None) is not None:
+        assert {r.verdict for r in results.values()} == {"unsupported"}
+        assert len(results) == 3
+        return
+    assert {k: r.verdict for k, r in results.items()} == {
+        "set_geometry.scad::sized by set": "pass",
+        "set_geometry.scad::stray only with set": "error",
+        "set_geometry.scad::plain": "pass",
+        "set_geometry.scad": "error",
+    }
+    stray = results["set_geometry.scad"].detail
+    assert "with the set of case 'stray only with set' (12 triangles)" in stray

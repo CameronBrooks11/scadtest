@@ -56,11 +56,11 @@ def probe(binary: openscad.Binary, backend: str | None) -> str | None:
             src.write_text(f"translate([{x}, {y}, {z}]) cube({_PROBE_SIZE!r});\n", encoding="utf-8")
             result = openscad.run(binary, src, {}, backend=backend, timeout=120, export="stl")
         reason: str | None = None
-        if result.returncode != 0 or result.stl is None:
+        if result.returncode != 0 or result.exported is None:
             reason = f"the probe export failed (status {result.returncode})"
         else:
             try:
-                m = measure(result.stl)
+                m = measure(result.exported)
             except MeshError as e:
                 reason = f"the probe export could not be read: {e}"
             else:
@@ -161,12 +161,12 @@ def judge_stage(result: openscad.RunResult, stage: str) -> tuple[Measures, list[
         raise StageError("error", f"stage {stage}: OpenSCAD reported an error", errors)
     warnings = [ln for ln in lines if not ln.startswith(("ERROR", "EXPORT-ERROR"))]
     output = result.stdout + result.stderr
-    if result.returncode == 0 and result.stl is not None:
+    if result.returncode == 0 and result.exported is not None:
         try:
-            return measure(result.stl), warnings
+            return measure(result.exported), warnings
         except MeshError as e:
             raise StageError("error", f"stage {stage}: unreadable export: {e}") from e
-    if result.returncode == 1 and result.stl is None and EMPTY_MESSAGE in output:
+    if result.returncode == 1 and result.exported is None and EMPTY_MESSAGE in output:
         return EMPTY, warnings
     raise StageError(
         "error", f"stage {stage}: openscad exited with status {result.returncode}", lines

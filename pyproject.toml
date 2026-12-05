@@ -1,6 +1,6 @@
 [project]
 name = "scadtest"
-version = "0.1.0.dev0"
+dynamic = ["version"]
 description = "A native test framework for OpenSCAD: values, expected failures and measured geometry, judged by the real openscad binary."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +13,9 @@ scadtest = "scadtest.cli:main"
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/scadtest/__init__.py"
 
 [dependency-groups]
 dev = [

@@ -68,9 +68,8 @@ htmlcov/
 .ipynb_checkpoints/
 *.ipynb_checkpoints
 
-# uv
+# uv (uv.lock is committed: it pins the dev toolchain)
 .python-version
-uv.lock
 
 # Environment
 .env

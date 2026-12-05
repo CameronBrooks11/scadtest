@@ -10,11 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import compare, openscad
+from . import compare, geometry, openscad
 from .messages import Message, assertion_message, classify
 from .protocol import ProtocolError, Record, parse
 
-VERDICTS = ("pass", "fail", "error", "incomplete", "timeout")
+VERDICTS = ("pass", "fail", "error", "incomplete", "timeout", "unsupported")
 
 
 @dataclass
@@ -25,6 +25,7 @@ class CheckResult:
     detail: str
     actual: object = None
     expected: object = None
+    measured: dict[str, object] | None = None  # for a geometry check
 
 
 @dataclass
@@ -36,6 +37,7 @@ class CaseResult:
     checks: list[CheckResult] = field(default_factory=list)
     messages: list[Message] = field(default_factory=list)  # warnings, errors, traces, other
     output: list[str] = field(default_factory=list)  # the test's own echo output
+    geometry: tuple[object, ...] | None = None  # the case's geometry check record, if any
 
     @property
     def id(self) -> str:
@@ -97,7 +99,9 @@ def _nonce() -> str:
     return secrets.token_hex(16)
 
 
-def _run(opts: Options, file: Path, nonce: str, extra: dict[str, str]) -> openscad.RunResult:
+def _run(
+    opts: Options, file: Path, nonce: str, extra: dict[str, str], export: str = "echo"
+) -> openscad.RunResult:
     defines = {"$st_nonce": openscad.scad_string(nonce), **extra}
     return openscad.run(
         opts.binary,
@@ -106,6 +110,7 @@ def _run(opts: Options, file: Path, nonce: str, extra: dict[str, str]) -> opensc
         library_paths=opts.library_paths,
         backend=opts.backend,
         timeout=opts.timeout,
+        export=export,
     )
 
 
@@ -195,6 +200,14 @@ def judge(
             seen.add(c.name)
             res.checks.append(c)
             check_at.append(i)
+        if rec.kind == "geom":
+            try:
+                geometry.validate(rec.fields)
+            except compare.DeclarationError as e:
+                return done("error", f"declaration error: {e}")
+            if res.geometry is not None:
+                return done("error", "declaration error: a case holds one geometry check")
+            res.geometry = rec.fields
         if rec.kind == "case" and case is not None:
             return done("error", "protocol error: case record in a run pass")
     other = next((m for m in res.messages if m.kind == "other"), None)
@@ -243,7 +256,7 @@ def judge(
     if kinds.count("end") != 1 or kinds[-1] != "end":
         return done("incomplete", "the run stopped before the end of the file")
     # Row 8: zero checks.
-    if not res.checks:
+    if not res.checks and res.geometry is None:
         return done("fail", "no checks ran")
     # Row 9: warnings.
     if strict_warnings and warning_at:
@@ -312,7 +325,7 @@ def run_case(opts: Options, file: Path, shown: str, declared: Declared) -> CaseR
     result = _run(
         opts, file, nonce, {"$st_mode": '"run"', "$st_case": openscad.scad_string(declared.name)}
     )
-    return judge(
+    res = judge(
         result,
         nonce,
         file=shown,
@@ -320,6 +333,66 @@ def run_case(opts: Options, file: Path, shown: str, declared: Declared) -> CaseR
         fails=declared.fails,
         strict_warnings=opts.strict_warnings,
     )
+    if res.geometry is not None and declared.fails is None and res.verdict in ("pass", "fail"):
+        _run_geometry(opts, file, declared.name, res)
+    return res
+
+
+def _stage(opts: Options, file: Path, case: str, stage: str) -> openscad.RunResult:
+    defines = {
+        "$st_mode": '"run"',
+        "$st_case": openscad.scad_string(case),
+        "$st_stage": f'"{stage}"',
+    }
+    return _run(opts, file, _nonce(), defines, export="stl")
+
+
+def _run_geometry(opts: Options, file: Path, case: str, res: CaseResult) -> None:
+    """Export the case's geometry stages, measure them, and fold the check into res."""
+    reason = geometry.probe(opts.binary, opts.backend)
+    if reason is not None:
+        res.verdict, res.detail = "unsupported", f"geometry checks need exact STL export: {reason}"
+        return
+    fields = res.geometry
+    assert fields is not None
+    pred, name = str(fields[0]), str(fields[1])
+    stages: dict[str, geometry.Measures] = {}
+    try:
+        for stage in geometry.stages_for(pred):
+            measures, warnings = geometry.judge_stage(_stage(opts, file, case, stage), stage)
+            stages[stage] = measures
+            res.messages += [Message("note", "", f"stage {stage}: {w}") for w in warnings]
+        g = geometry.evaluate(fields, stages)
+    except geometry.StageError as e:
+        res.verdict, res.detail = e.verdict, e.detail
+        res.messages += [Message("error", "", line) for line in e.lines]
+        return
+    res.checks.append(CheckResult(name, pred, g.passed, g.detail, measured=g.measured))
+    if res.verdict == "pass" and not g.passed:
+        failed = [c for c in res.checks if not c.passed]
+        res.verdict, res.detail = "fail", f"{len(failed)} of {len(res.checks)} checks failed"
+
+
+def stray_geometry(opts: Options, file: Path, shown: str) -> CaseResult | None:
+    """An error if the file draws geometry outside its cases, which would leak into every stage."""
+    if geometry.probe(opts.binary, opts.backend) is not None:
+        return None
+    defines = {"$st_mode": '"run"', "$st_case": '""', "$st_stage": '"ab"'}
+    try:
+        measures, _ = geometry.judge_stage(
+            _run(opts, file, _nonce(), defines, export="stl"), "none"
+        )
+    except geometry.StageError as e:
+        return CaseResult(shown, None, e.verdict, f"rendering with no case selected: {e.detail}")
+    if not measures.empty:
+        return CaseResult(
+            shown,
+            None,
+            "error",
+            f"geometry outside st_case ({measures.triangles} triangles): it would leak into "
+            "every geometry check",
+        )
+    return None
 
 
 def run_all(
@@ -353,4 +426,17 @@ def run_all(
             [i for i, _ in jobs], pool.map(lambda job: job[1](), jobs), strict=True
         ):
             out[index] = result
-    return [r for r in out if r is not None]
+        results = [r for r in out if r is not None]
+        geometry_files = [
+            f for f in files if any(r.file == shown(f) and r.geometry is not None for r in results)
+        ]
+        strays = pool.map(lambda f: stray_geometry(opts, f, shown(f)), geometry_files)
+        for stray in strays:
+            if stray is None:
+                continue
+            for r in results:
+                if r.file == stray.file and r.geometry is not None and r.verdict != "unsupported":
+                    r.verdict, r.detail = "error", "geometry outside st_case leaked into this check"
+            last = max(i for i, r in enumerate(results) if r.file == stray.file)
+            results.insert(last + 1, stray)
+    return results

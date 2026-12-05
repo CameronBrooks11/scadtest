@@ -41,6 +41,21 @@ Releases are tagged `vX.Y.Z` on `main`. The version lives in one place,
   - `-k`, `-j`, `--timeout`, `--warnings`, `--path`, `--openscad`,
     `--backend`, `--list` and `--lib`;
   - exit codes 0, 1, 2, 5 and 64.
+- Geometry checks, each alone in a case:
+  - `st_render`: the part is not empty and is closed;
+  - `st_measure`: volume, bounding-box size and shell count, each against an
+    explicit tolerance;
+  - `st_disjoint` and `st_overlap`: the intersection volume of two parts,
+    with touching treated as disjoint;
+  - `st_clearance`: the second part grown by a cube of half-width `gap`.
+
+  The runner exports each case to ASCII STL in stages, measures them with no
+  dependencies, rejects an empty or open part, and refuses to measure a stage
+  that printed an `ERROR`. Geometry drawn outside the cases is an error for the
+  file and for each of its geometry cases.
+- Verdict `unsupported`: geometry checks on a binary whose STL export is not
+  exact. OpenSCAD 2021.01 exports 6 significant digits, so it gets this
+  verdict, found by a capability probe rather than a version check.
 - Supported OpenSCAD versions: 2021.01, 2026.11 and nightlies. Tested on
   2021.01, the 2026.10.03 nightly and 2026.11-RC1.
 - The specification (`docs/spec.md`) and the research behind it

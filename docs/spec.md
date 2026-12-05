@@ -111,6 +111,18 @@ no other geometry. The runner exports **stages** of the case to ASCII STL with
 and absolute. Length tolerances and volume tolerances are separate arguments,
 and v1 has no default tolerances: the defaults wait for evidence (§11).
 
+**Choosing a tolerance.** The engines move vertices, so a measured volume is
+exact serialisation of approximate geometry (research/03, research/06):
+
+- CGAL snaps every coordinate to a 2^-20 grid (about 9.5e-7). Parts that
+  should just touch can come back overlapping by up to about
+  `contact area × 2^-20`, for example 9.5e-5 on a 100 × 100 face. A `vol_tol`
+  of about twice that is safe.
+- Manifold is exact down to about 1e-11 of the model's size, then collapses
+  the sliver to zero volume. Its noise is far below any practical `vol_tol`.
+- `len_tol` needs to cover the 2^-20 snap on CGAL, and the part's own
+  faceting (`$fn`, `$fa`, `$fs`) for curved parts.
+
 ### 5.1 One part
 
 ```openscad
@@ -224,7 +236,9 @@ schar    = ALPHA / DIGIT / "." / "_" / "-"
    - A geometry check adds `$st_stage` = `a`, `b` or `ab`, one process per
      stage. `st_render` and `st_measure` use one stage.
 3. **No stray geometry.** A file with geometry cases is also rendered once with
-   no case selected, and that render must be empty.
+   no case selected, and that render must be empty. If it is not, the file gets
+   an `error`, and so does each of its geometry cases: the stray geometry was
+   in every stage they measured.
 4. **Wrapper.** The runner never runs the test file directly. It writes a
    wrapper in the run's temporary directory: `include <ABSOLUTE/test_x.scad>`
    followed by the `end` record.
@@ -295,7 +309,8 @@ Each case gets exactly one verdict; the first matching row decides:
 | 7 | No `end` record | `incomplete` |
 | 8 | Zero checks | `fail` |
 | 9 | A `WARNING` or `DEPRECATED` line, under `--warnings error` | `fail` |
-| 10 | A geometry stage missing its file, or an operand empty or not closed | `error` |
+| 10 | A geometry stage with an `ERROR` line, a missing file, or an operand empty or not closed | `error` |
+| 10a | A geometry check on a binary that fails the capability probe (§8) | `unsupported` |
 | 11 | Any check fails | `fail` |
 | 12 | Otherwise | `pass` |
 
@@ -305,6 +320,11 @@ Each case gets exactly one verdict; the first matching row decides:
 - The exit status is judged on its own (row 2). Diagnostics never override it,
   apart from the one known case: a geometry stage that exits 1 on an empty
   result.
+- `WARNING` lines in a geometry stage come from the geometry engine, not the
+  test: CGAL warns `Object may not be a valid 2-manifold` for parts that
+  touch. They are reported as notes and do not fail the check. The test's
+  own warnings are judged in its echo run (row 9), which evaluates the same
+  code.
 
 ## 10. CLI
 

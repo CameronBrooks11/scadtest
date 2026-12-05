@@ -1,0 +1,149 @@
+# CI: check, test on every supported OpenSCAD, scan for secrets, and one `ok`
+# gate that branch protection requires. Pull requests only: with "require
+# branches to be up to date", a squash merge lands the tree the PR run tested.
+#
+# OpenSCAD binaries are pinned. 2021.01 comes from apt with its version
+# asserted; the others are AppImages pinned by sha256 and extracted (no FUSE).
+# Bump a pin by changing its date, URL and sha256 together.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+
+  check:
+    name: Check
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: false
+      - uses: extractions/setup-just@v4
+      - run: uv sync --locked
+      - run: just check
+
+  test:
+    name: Test (OpenSCAD ${{ matrix.openscad }}, Python ${{ matrix.python }})
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - openscad: "2021.01"
+            python: "3.11"
+          - openscad: "2026.10.03"
+            python: "3.11"
+            url: https://files.openscad.org/snapshots/OpenSCAD-2026.10.03-x86_64.AppImage
+            sha256: c8e562d0dd5a8a2e5015a66a16c81d432ff53c466070b1ed1cb800920020ea47
+          - openscad: "2026.11-RC1"
+            python: "3.11"
+            url: https://files.openscad.org/rc/OpenSCAD-2026.11-RC1-x86_64.AppImage
+            sha256: da0af79fc39b76f6e754c91b9a361d2b91658ea5af4d938e23e060368ec929e3
+          - openscad: "2026.11-RC1"
+            python: "3.13"
+            url: https://files.openscad.org/rc/OpenSCAD-2026.11-RC1-x86_64.AppImage
+            sha256: da0af79fc39b76f6e754c91b9a361d2b91658ea5af4d938e23e060368ec929e3
+    env:
+      SCADTEST_BINARIES: openscad
+      SCADTEST_REQUIRE_BINARIES: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install OpenSCAD ${{ matrix.openscad }} (apt)
+        if: matrix.url == ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends openscad
+
+      - name: Install OpenSCAD ${{ matrix.openscad }} (AppImage, pinned)
+        if: matrix.url != ''
+        env:
+          URL: ${{ matrix.url }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libopengl0 libfontconfig1 libharfbuzz0b
+          curl -fsSL -o "$RUNNER_TEMP/openscad.AppImage" "$URL"
+          echo "$SHA256  $RUNNER_TEMP/openscad.AppImage" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/openscad.AppImage"
+          (cd "$RUNNER_TEMP" && ./openscad.AppImage --appimage-extract > /dev/null)
+          printf '#!/bin/sh\nexec "%s/squashfs-root/AppRun" "$@"\n' "$RUNNER_TEMP" | sudo tee /usr/local/bin/openscad > /dev/null
+          sudo chmod +x /usr/local/bin/openscad
+
+      - name: Assert the OpenSCAD version
+        env:
+          WANT: ${{ matrix.openscad }}
+        run: |
+          got=$(openscad --version 2>&1 | head -n1)
+          echo "$got"
+          test "$got" = "OpenSCAD version $WANT"
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+      - uses: extractions/setup-just@v4
+      - run: uv sync --locked
+      - run: just test -rs
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read  # gitleaks lists the PR's commits
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The only check branch protection requires. Add every job to `needs`.
+  ok:
+    name: ok
+    if: always()
+    needs: [changes, check, test, secrets]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "All checks passed or were skipped"

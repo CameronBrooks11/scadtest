@@ -360,6 +360,9 @@ scadtest [PATH …] [-k SUBSTR] [--path DIR]… [--openscad BIN] [--backend NAME
   - One Python ≥ 3.11 package with no runtime dependencies, which bundles
     `scadtest.scad`.
   - The name is free on PyPI and crates.io as of 2026-12-05.
+  - Versioning is SemVer over the public `.scad` API, the CLI and the JSON
+    report. The protocol keeps its own version, `scadtest/N`. The policy is
+    in `CHANGELOG.md`.
 - **Milestones:**
 
   | Milestone | Contents |

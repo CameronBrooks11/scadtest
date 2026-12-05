@@ -21,9 +21,14 @@ library and the runner always ship together, so a mismatch between them is an
 installation error, not a compatibility case.
 
 Releases are tagged `vX.Y.Z` on `main`. The version lives in one place,
-`src/scadtest/__init__.py`.
+`src/scadtest/__init__.py`. Pushing the tag runs `release.yml`, which
+publishes to PyPI once the `pypi` environment approves it.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-05
+
+The first release: every v1 feature of the specification.
 
 ### Added
 
@@ -67,3 +72,6 @@ Releases are tagged `vX.Y.Z` on `main`. The version lives in one place,
   2021.01, the 2026.10.03 nightly and 2026.11-RC1.
 - The specification (`docs/spec.md`) and the research behind it
   (`docs/research/`).
+
+[Unreleased]: https://github.com/CameronBrooks11/scadtest/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/CameronBrooks11/scadtest/releases/tag/v0.1.0

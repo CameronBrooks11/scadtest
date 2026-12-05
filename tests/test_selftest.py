@@ -1,7 +1,8 @@
 """End-to-end self-tests (docs/spec.md §11.1): every verdict and trap, on real binaries.
 
 SCADTEST_BINARIES lists the OpenSCAD binaries to test against, separated by spaces
-(default: $OPENSCAD, else openscad). A binary that is not installed is skipped, by name.
+(default: $OPENSCAD, else openscad). A binary that is not installed is skipped, by name,
+unless SCADTEST_REQUIRE_BINARIES is set, as in CI: then it fails.
 """
 
 from __future__ import annotations
@@ -21,6 +22,10 @@ BINARIES = os.environ.get("SCADTEST_BINARIES", os.environ.get("OPENSCAD", "opens
 
 def _binary(name: str) -> openscad.Binary:
     if not shutil.which(name):
+        if os.environ.get("SCADTEST_REQUIRE_BINARIES"):
+            pytest.fail(
+                f"OpenSCAD binary {name!r} not installed, and SCADTEST_REQUIRE_BINARIES is set"
+            )
         pytest.skip(f"OpenSCAD binary {name!r} not installed")
     return openscad.find_binary(name)
 

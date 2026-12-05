@@ -1,0 +1,17 @@
+import os, subprocess
+
+D = os.path.dirname(os.path.abspath(__file__))
+W = os.path.join(D, "work")
+o = os.path.join(W, "stale.stl")
+open(o, "w").write("STALE")
+r = subprocess.run(["openscad", "--hardwarnings", "--export-format", "binstl", "-o", o, os.path.join(W, "empty.scad")], capture_output=True, text=True)
+print("empty over stale: rc", r.returncode, "file now:", open(o).read()[:10] if os.path.exists(o) else None)
+open(o, "w").write("STALE")
+r = subprocess.run(["openscad", "--hardwarnings", "--export-format", "binstl", "-o", o, os.path.join(W, "unknown.scad")], capture_output=True, text=True)
+print("warning over stale: rc", r.returncode, "file now:", open(o).read()[:10] if os.path.exists(o) else None)
+r = subprocess.run(["openscad", "--hardwarnings", "-D", "nosuch=1", "-o", os.path.join(W, "d.csg"), os.path.join(W, "twocubes.scad")], capture_output=True, text=True)
+print("unknown -D: rc", r.returncode, "stderr:", [l for l in r.stderr.splitlines() if not l.startswith(("Geometries", "Rendering", "Total", "Top", "Simple", "Vertices", "Status", "Normalized", "Compiling", "Parsing", "Saved", " "))])
+src = os.path.join(W, "rex5.scad")
+open(src, "w").write("for(i=[0:8]) translate([0,0,i*3]) rotate_extrude() translate([-1,0]) square(2);\ncube(1);\n")
+r = subprocess.run(["openscad", "--export-format", "binstl", "-o", os.path.join(W, "r.stl"), src], capture_output=True, text=True)
+print("9 straddling extrudes -> ERROR lines:", sum(l.startswith("ERROR") for l in r.stderr.splitlines()))

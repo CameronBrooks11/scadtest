@@ -1,3 +1,4 @@
+# docs/research/fixtures holds research scripts kept as they were run: no reformatting.
 repos:
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.27.2
@@ -8,7 +9,9 @@ repos:
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
+        exclude: ^docs/research/fixtures/
       - id: end-of-file-fixer
+        exclude: ^docs/research/fixtures/
       - id: check-yaml
       - id: check-merge-conflict
       - id: check-added-large-files
@@ -18,4 +21,6 @@ repos:
     hooks:
       - id: ruff
         args: [--fix]
+        exclude: ^docs/research/fixtures/
       - id: ruff-format
+        exclude: ^docs/research/fixtures/

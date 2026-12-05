@@ -1,0 +1,10 @@
+echo(a = nosuchfn(1));
+nosuchmod();
+echo(b = nosuchvar);
+echo(c = 1 + "a", d = [1,2] + [1], e = "a"[5], f = sqrt(-1), g = sqrt("x"));
+function two(a, b) = a + b;
+echo(h = two(1), i = two(1, 2, 3), j = two(c = 3));
+echo(k = echo("inside fn echo") 42);
+x = 1; x = 2;
+echo(x = x);
+echo("end");

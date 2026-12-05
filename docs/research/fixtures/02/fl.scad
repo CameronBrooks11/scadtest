@@ -1,0 +1,11 @@
+k = 10;
+add = function(x) x + k;
+k2 = 5;
+mk = function(n) function(x) x * n;
+fact = function(n) n <= 1 ? 1 : n * fact(n - 1);
+echo(add(1), mk(3)(4), fact(10), is_function(add), is_function("add"));
+function named(x) = x;
+echo(is_function(named));
+apply = function(f, x) f(x);
+echo(apply(function(y) y * 2, 21));
+echo(let(a = 1, b = a + 1) [a, b], [each [1, 2], each [3:5]], [for (i = [0:2]) if (i != 1) i], [for (a = 0, b = 1; a < 5; a = a + 1, b = b * 2) b]);

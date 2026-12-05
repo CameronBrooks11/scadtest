@@ -1,0 +1,16 @@
+nan = 0/0; inf = 1/0;
+echo(eq_undef = undef==undef, nan_eq = nan==nan, nan_ne = nan!=nan, lnan=[nan]==[nan]);
+echo(v = [1,2]==[1,2], vlen=[1,2]==[1,2,3], nest=[[1],[2,[3]]]==[[1],[2,[3]]], vnum=[1]==1);
+echo(mix = 1=="1", ub = undef==false, b1=true==1, z=0==false, s="a"=="a", e=[]==[], eu=[]==undef);
+echo(r = [1:3]==[1:3], r2=[1:3]==[1,2,3], r3=[1:1:3]==[1:3]);
+echo(lt_s = "abc"<"abd", lt_s2 = "B"<"a", lt_v=[1,2]<[1,3], lt_v2=[1,2]<[1,2,0], lt_mix = 1<"a", lt_b = false<true, lt_u = undef<1);
+echo(f = (function(x) x) == (function(x) x));
+f1 = function(x) x; f2 = f1;
+echo(fsame = f1 == f2);
+echo(sin30 = sin(30)==0.5, cos90=cos(90), cos90z=cos(90)==0, sin180=sin(180), tan45=tan(45)==1, cos60=cos(60)==0.5, sin45=sin(45)==sqrt(2)/2, asin=asin(0.5)==30, atan1=atan(1)==45);
+echo(sin1e = sin(1e10), sin_big=sin(360*1e6+30)==0.5);
+echo(pi = PI, PI==3.141592653589793, cos_rad = cos(PI*180/PI));
+echo(intmax = 9007199254740993 == 9007199254740992, big=pow(2,53)+1 == pow(2,53));
+echo(div = 7/2, mod=-7%3, mod2=7.5%2, idx=[10,20,30][1.7], idx2=[10,20,30][-1], oob=[10,20,30][5]);
+echo(is_undef(undef), is_num(nan), is_num(inf), is_list("a"), is_string("a"), is_bool(0), is_function(f1), is_list([1:3]));
+echo(len([1:3]), len("abc"), len(5));

@@ -173,7 +173,7 @@ Every record is one `echo` of one string, which OpenSCAD prints as
 ```
 record   = "scadtest/1" SP nonce SP kind *(SP field)
 nonce    = 1*32(ALPHA / DIGIT)                ; from -D $st_nonce, random per run
-kind     = "case" / "enter" / "check" / "geom" / "end"
+kind     = "case" / "enter" / "check" / "geom" / "decl" / "end"
 field    = value
 value    = "u"                                ; undef
          / "t" / "f"                          ; booleans
@@ -197,6 +197,8 @@ schar    = ALPHA / DIGIT / "." / "_" / "-"
   - `check <op> <name> <actual> <expected> <abs> <rel>`, where `op` is `eq`,
     `approx` or `true`. Unused fields are `u`.
   - `geom <pred> <name> <args…>`: the declaration of a geometry check.
+  - `decl <message> <args…>`: a declaration error the library detected,
+    such as a nested `st_case`. The runner reports it as `error`.
   - `end`: printed by the runner's wrapper.
 - **Record order.** Records carry no sequence number: OpenSCAD has no mutable
   state to count with. The runner numbers records as they arrive.

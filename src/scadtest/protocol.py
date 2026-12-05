@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 
 PREFIX = "scadtest/1"
-KINDS = frozenset({"case", "enter", "check", "decl", "end"})
+KINDS = frozenset({"case", "enter", "check", "geom", "decl", "end"})
 
 # A decoded OpenSCAD value: None (undef), bool, float, str, list of values, or Unsupported.
 Value = object

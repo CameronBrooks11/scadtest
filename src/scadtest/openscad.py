@@ -36,6 +36,7 @@ class RunResult:
     stderr: str
     timed_out: bool
     workdir: str = ""  # the run's directory; OpenSCAD prints file paths relative to it
+    stl: str | None = None  # the exported ASCII STL, for an STL run that wrote one
 
     def resolve(self, path: str) -> Path:
         """A path from an OpenSCAD message, made absolute."""
@@ -88,8 +89,15 @@ def run(
     library_paths: tuple[Path, ...] = (),
     backend: str | None = None,
     timeout: float = 120.0,
+    export: str = "echo",
 ) -> RunResult:
-    """Evaluate test_file with echo export. defines maps names to OpenSCAD source text."""
+    """Evaluate test_file. defines maps names to OpenSCAD source text.
+
+    export is "echo" (messages on stdout, no geometry) or "stl" (ASCII STL into the run's own
+    fresh directory, so a failed export can never leave an older file behind).
+    """
+    if export not in ("echo", "stl"):
+        raise ValueError(f"unknown export {export!r}")
     test = test_file.resolve()
     if ">" in str(test) or "\n" in str(test):
         raise SetupError(f"cannot include a path containing '>' or a newline: {test}")
@@ -112,7 +120,11 @@ def run(
             cmd += ["--backend", backend]
         for name, source in defines.items():
             cmd += ["-D", f"{name}={source}"]
-        cmd += ["--export-format", "echo", "-o", "-", str(wrapper)]
+        out = Path(tmp) / "out.stl"
+        if export == "echo":
+            cmd += ["--export-format", "echo", "-o", "-", str(wrapper)]
+        else:
+            cmd += ["--export-format", "asciistl", "-o", str(out), str(wrapper)]
         proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -125,10 +137,11 @@ def run(
             start_new_session=True,
         )
         try:
-            out, err = proc.communicate(timeout=timeout)
-            return RunResult(proc.returncode, out, err, False, tmp)
+            stdout, stderr = proc.communicate(timeout=timeout)
+            stl = out.read_text(encoding="utf-8") if out.exists() else None
+            return RunResult(proc.returncode, stdout, stderr, False, tmp, stl)
         except subprocess.TimeoutExpired:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGKILL)
-            out, err = proc.communicate()
-            return RunResult(None, out, err, True, tmp)
+            stdout, stderr = proc.communicate()
+            return RunResult(None, stdout, stderr, True, tmp)

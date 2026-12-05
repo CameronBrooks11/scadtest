@@ -20,6 +20,7 @@ _LABEL = {
     "error": "ERROR",
     "incomplete": "INCOMPLETE",
     "timeout": "TIMEOUT",
+    "unsupported": "UNSUPPORTED",
 }
 
 
@@ -39,7 +40,7 @@ def human(results: list[CaseResult], binary: Binary, elapsed: float) -> str:
         for m in r.messages:
             if m.kind == "trace" and _LIB_FRAME.search(m.text):
                 continue  # frames inside scadtest.scad say nothing about the test
-            if m.kind in ("error", "warning", "other", "trace"):
+            if m.kind in ("error", "warning", "other", "trace", "note"):
                 for i, text in enumerate(m.line().splitlines() or [""]):
                     lines.append(f"           {'| ' if i else '> '}{text}")
         for o in r.output:
@@ -69,6 +70,8 @@ def json_value(v: object) -> object:
         return {"exact": _exact(v), "approx": show(v)}
     if isinstance(v, list):
         return [json_value(x) for x in v]
+    if isinstance(v, dict):
+        return {str(k): json_value(x) for k, x in v.items()}
     if isinstance(v, Unsupported):
         return {"unsupported": v.type}
     return str(v)
@@ -94,6 +97,7 @@ def to_json(results: list[CaseResult], binary: Binary, backend: str | None) -> s
                         "detail": c.detail,
                         "actual": json_value(c.actual),
                         "expected": json_value(c.expected),
+                        "measured": json_value(c.measured),
                     }
                     for c in r.checks
                 ],

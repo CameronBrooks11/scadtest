@@ -102,3 +102,69 @@ module st_approx(name, actual, expected, abs = 0, rel = 0) {
 module st_true(name, value) {
     if (st__active()) st__emit("check", ["true", name, value, true, undef, undef]);
 }
+
+// ---- Geometry checks ----
+//
+// Each geometry check sits alone in a case. The runner exports the case to ASCII STL in
+// stages selected by $st_stage and measures them: "a" and "b" are the two parts on their own,
+// "ab" is what the check measures. Opened directly, a check shows its parts unchanged.
+
+function st__stage() = is_undef($st_stage) ? "all" : $st_stage;
+
+// Declares a geometry check and draws its children, or, outside a case, reports a declaration
+// error in the list pass and draws nothing. ok says whether the check got the parts it needs.
+module st__geometry(name, fields, ok, need) {
+    if (st__mode() == "list") {
+        if (!st__in_case()) st__emit("decl", ["a geometry check must be inside st_case", name]);
+    } else if (st__mode() == "direct" || st__in_case()) {
+        if (!ok) st__emit("decl", [str(fields[0], " takes ", need), name]);
+        else {
+            st__emit("geom", concat([fields[0], name], [for (i = [1:1:len(fields) - 1]) fields[i]]));
+            children();
+        }
+    }
+}
+
+// The part renders, is not empty, and is closed.
+module st_render(name) {
+    st__geometry(name, ["render"], $children > 0, "a part") children();
+}
+
+// The part's measured properties match. volume needs vol_tol and size ([dx, dy, dz] of the
+// bounding box) needs len_tol; shells counts closed surfaces; closed requires a closed surface.
+module st_measure(name, volume = undef, vol_tol = undef, size = undef, len_tol = undef, shells = undef, closed = true) {
+    st__geometry(name, ["measure", volume, vol_tol, size, len_tol, shells, closed], $children > 0, "a part") children();
+}
+
+// Draws stage "a" (first child), "b" (second child) or "ab" (their intersection, or for a
+// clearance the first child against the second grown by a cube of half-width gap).
+module st__pair(gap = 0) {
+    stage = st__stage();
+    if (stage == "a") children(0);
+    else if (stage == "b") children(1);
+    else if (stage == "ab" && gap > 0) intersection() {
+        children(0);
+        minkowski() { children(1); cube(2 * gap, center = true); }
+    }
+    else if (stage == "ab") intersection() { children(0); children(1); }
+    else { children(0); children(1); }
+}
+
+// The two parts overlap by at most vol_tol. Parts that only touch pass.
+module st_disjoint(name, vol_tol) {
+    st__geometry(name, ["disjoint", vol_tol], $children == 2, "exactly two parts") st__pair() { children(0); children(1); }
+}
+
+// The two parts overlap by at least min_volume (> 0).
+module st_overlap(name, min_volume) {
+    st__geometry(name, ["overlap", min_volume], $children == 2, "exactly two parts") st__pair() { children(0); children(1); }
+}
+
+// The first part and the second grown by a cube of half-width gap overlap by at most vol_tol.
+// With vol_tol = 0 on exact geometry the parts are at least gap apart. Slower than st_disjoint.
+module st_clearance(name, gap, vol_tol) {
+    st__geometry(name, ["clearance", gap, vol_tol], $children == 2, "exactly two parts") st__pair(is_num(gap) && gap > 0 ? gap : 0) {
+        children(0);
+        children(1);
+    }
+}

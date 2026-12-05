@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from scadtest import cli, openscad, runner
+from scadtest import cli, geometry, openscad, runner
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BINARIES = os.environ.get("SCADTEST_BINARIES", os.environ.get("OPENSCAD", "openscad")).split()
@@ -139,3 +139,94 @@ def test_cli_exit_codes(
     assert check["actual"] == {"exact": "1351079888211149p-52", "approx": "0.30000000000000004"}
     assert doc["summary"]["pass"] == 1
     capsys.readouterr()
+
+
+GEOMETRY = {
+    "renders": ("pass", ""),
+    "renders nothing": ("fail", "1 of 1"),
+    "measures a cube": ("pass", ""),
+    "wrong size": ("fail", "1 of 1"),
+    "volume without a tolerance": ("error", "vol_tol must be"),
+    "measures nothing": ("error", "nothing to check"),
+    "a sealed cavity is two shells": ("pass", ""),
+    "two separate cubes are two shells": ("pass", ""),
+    "disjoint, apart": ("pass", ""),
+    "disjoint, touching": ("pass", ""),
+    "disjoint, overlapping": ("fail", "1 of 1"),
+    "overlap, touching": ("fail", "1 of 1"),
+    "overlap, overlapping": ("pass", ""),
+    "overlap needs a positive volume": ("error", "min_volume must be"),
+    "empty part": ("error", "part B is empty"),
+    "clearance met": ("pass", ""),
+    "clearance not met": ("fail", "1 of 1"),
+    "disjoint needs two parts": ("error", "takes exactly two parts"),
+    "two geometry checks": ("error", "one geometry check"),
+    "values and geometry": ("pass", ""),
+    "assert after geometry": ("error", "reported an error"),
+}
+# Errors found when the case is evaluated, before any geometry is exported: they stand on a
+# binary that cannot measure. Every other outcome there is "unsupported".
+FOUND_BEFORE_MEASURING = {
+    "volume without a tolerance",
+    "measures nothing",
+    "overlap needs a positive volume",
+    "disjoint needs two parts",
+    "two geometry checks",
+    "assert after geometry",
+}
+GEOMETRY_DETAILS = {
+    "wrong size": "size z 10, expected 11 ± 0.01",
+    "disjoint, overlapping": "overlap 50, allowed 1e-09",
+    "overlap, touching": "overlap 0, needed 1e-06",
+    "clearance not met": "overlap 100 with B grown by 2, allowed 1e-09",
+}
+
+
+def _backends(binary: openscad.Binary) -> list[str | None]:
+    return [None] if binary.version.endswith("2021.01") else [None, "CGAL"]
+
+
+def _run_geometry(binary: openscad.Binary, backend: str | None, *names: str):
+    opts = runner.Options(binary=binary, backend=backend, timeout=120, jobs=8)
+    results = runner.run_all(opts, [FIXTURES / n for n in names], lambda f: f.name)
+    return {r.id: r for r in results}
+
+
+def test_geometry_verdicts(binary: openscad.Binary) -> None:
+    for backend in _backends(binary):
+        supported = geometry.probe(binary, backend) is None
+        results = _run_geometry(binary, backend, "geometry.scad")
+        assert len(results) == len(GEOMETRY), sorted(results)
+        for case, (verdict, detail) in GEOMETRY.items():
+            r = results[f"geometry.scad::{case}"]
+            if not supported and case not in FOUND_BEFORE_MEASURING:
+                verdict, detail = "unsupported", "exact STL"
+            assert (r.verdict, detail in r.detail) == (verdict, True), (
+                backend,
+                case,
+                r.verdict,
+                r.detail,
+            )
+            if supported and case in GEOMETRY_DETAILS:
+                assert [c.detail for c in r.checks if not c.passed] == [GEOMETRY_DETAILS[case]], (
+                    case
+                )
+
+
+def test_geometry_probe_matches_version(binary: openscad.Binary) -> None:
+    for backend in _backends(binary):
+        reason = geometry.probe(binary, backend)
+        assert (reason is None) == (not binary.version.endswith("2021.01")), (backend, reason)
+
+
+def test_stray_geometry(binary: openscad.Binary) -> None:
+    results = _run_geometry(binary, None, "stray_geometry.scad", "geometry_outside_case.scad")
+    loose = results["geometry_outside_case.scad"]
+    assert (loose.verdict, "must be inside st_case" in loose.detail) == ("error", True)
+    if geometry.probe(binary, None) is not None:
+        assert results["stray_geometry.scad::renders"].verdict == "unsupported"
+        assert len(results) == 2
+        return
+    assert len(results) == 3
+    assert results["stray_geometry.scad::renders"].verdict == "error"
+    assert "geometry outside st_case (12 triangles)" in results["stray_geometry.scad"].detail

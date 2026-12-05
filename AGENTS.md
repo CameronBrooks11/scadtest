@@ -45,6 +45,9 @@ just test         # run tests; SCADTEST_BINARIES="a b" runs the end-to-end tests
   (spec §11.1). A change that can't make its fixture fail is not tested.
 - **A check over a collection also asserts the collection's size**, so it
   cannot pass on an empty one.
+- **A user-visible change adds a line under `[Unreleased]` in `CHANGELOG.md`.**
+  The version lives only in `src/scadtest/__init__.py`. The versioning rules are
+  in the changelog's header.
 - Public `.scad` names start with `st_`, private ones with `st__`, and runner
   variables with `$st_`.
 - In OpenSCAD output, never emit `%` followed by a digit: on 2021.01 it aborts

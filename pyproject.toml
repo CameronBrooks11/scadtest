@@ -6,6 +6,22 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = []
+keywords = ["openscad", "testing", "cad", "3d-printing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Multimedia :: Graphics :: 3D Modeling",
+]
+
+[project.urls]
+Homepage = "https://github.com/CameronBrooks11/scadtest"
+Specification = "https://github.com/CameronBrooks11/scadtest/blob/main/docs/spec.md"
+Changelog = "https://github.com/CameronBrooks11/scadtest/blob/main/CHANGELOG.md"
+Issues = "https://github.com/CameronBrooks11/scadtest/issues"
 
 [project.scripts]
 scadtest = "scadtest.cli:main"
@@ -16,6 +32,10 @@ build-backend = "hatchling.build"
 
 [tool.hatch.version]
 path = "src/scadtest/__init__.py"
+
+# An explicit list, so the sdist never picks up an untracked local file.
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/docs/spec.md", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [dependency-groups]
 dev = [

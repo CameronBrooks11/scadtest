@@ -3,8 +3,11 @@
 A native test framework for OpenSCAD. You write tests in `.scad`, and the real
 `openscad` binary judges values, expected failures and measured geometry.
 
-> **Status:** pre-release. Every v1 feature of [docs/spec.md](docs/spec.md)
-> is implemented; nothing is released yet.
+> **Status:** 0.x. Every v1 feature of the
+> [specification](https://github.com/CameronBrooks11/scadtest/blob/main/docs/spec.md)
+> is implemented. Until 1.0.0 a minor release may change the API; the
+> [changelog](https://github.com/CameronBrooks11/scadtest/blob/main/CHANGELOG.md)
+> says how.
 
 ```openscad
 use <scadtest.scad>
@@ -22,6 +25,7 @@ st_case("gears mesh without colliding")
 ```
 
 ```sh
+pip install scadtest     # Python 3.11 or later, no dependencies; bundles scadtest.scad
 scadtest tests/          # each case in its own openscad process; exit 0 only if all pass
 ```
 

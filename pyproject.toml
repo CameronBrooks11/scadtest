@@ -40,7 +40,7 @@ include = ["/src", "/tests", "/docs/spec.md", "/README.md", "/CHANGELOG.md", "/L
 [dependency-groups]
 dev = [
     "pytest>=8.0",
-    "ruff==0.17.7",  # same version as the pre-commit hook
+    "ruff==0.17.8",  # same version as the pre-commit hook
     "pyright>=1.1",
 ]
 
